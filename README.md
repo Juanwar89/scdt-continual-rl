@@ -80,6 +80,54 @@ All three agents use `@njit`-compiled forward/update kernels; latency measures a
 
 ### 1. Installation
 ```bash
-git clone https://github.com/Juanwar89/scdt-continual-rl.git
+git clone [https://github.com/Juanwar89/scdt-continual-rl.git](https://github.com/Juanwar89/scdt-continual-rl.git)
 cd scdt-continual-rl
 pip install -r requirements.txt
+```
+
+### 2. Run Full Experimental Pipeline
+```bash
+python experiments/calibrate.py --seeds 3 --output results/tables/
+python experiments/run_benchmarks.py --seeds 30 --output results/tables/
+python experiments/run_ablations.py --seeds 20 --output results/tables/
+python experiments/stats_analysis.py --input results/tables/ --figures results/figures/
+```
+
+Raw per-seed logs (`benchmarks_raw.json`, `ablations_raw.json`), statistical tests (`stats_report.csv`), and figures (`results/figures/*.png`) are regenerated automatically.
+
+---
+
+## Interactive Browser Demo
+
+Open `demos/scdt_vs_streamq_arena.html` directly in any modern browser (zero dependencies) to watch SCDT's live 256-unit $k$-WTA grid (16 active units), surprise meter ($\bar{s}$), and dual arbiter ($g$) respond to live control inversions side-by-side against a dense baseline.
+
+---
+
+## Author & Transparency Note
+
+This is an independent undergraduate research project conceived, directed, executed, and verified by **Juan Camilo Arias Perdomo** (Systems and Computer Engineering, Universidad del Quindío), who holds sole authorship and full responsibility for the experimental design, empirical data, and scientific claims. Generative AI tools (Google Gemini) were used strictly as an engineering and editorial assistant for code refactoring and English polishing; all experiments were executed and verified independently.
+
+---
+
+## Citation
+
+If you reference this code, benchmark methodology, or empirical findings, please cite the archived Zenodo release:
+
+```bibtex
+@software{arias_perdomo_2026_scdt,
+  author       = {Arias Perdomo, Juan Camilo},
+  title        = {{SCDT: Sparse Conjunctive Dispersed Trait for Backpropagation-Free Continual Reinforcement Learning}},
+  month        = dec,
+  year         = 2026,
+  publisher    = {Zenodo},
+  version      = {v1.0.0},
+  doi          = {10.5281/zenodo.XXXXXXX},
+  url          = {[https://github.com/Juanwar89/scdt-continual-rl](https://github.com/Juanwar89/scdt-continual-rl)}
+}
+```
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).

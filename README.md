@@ -2,7 +2,8 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-green.svg)](https://www.python.org/)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.XXXXXXX.svg)](https://doi.org/10.5281/zenodo.XXXXXXX)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25161182.svg)](https://doi.org/10.5281/zenodo.25161182)
+
 
 **SCDT (Sparse Conjunctive Dispersed Trait)** is a lightweight, backpropagation-free, replay-buffer-free reinforcement learning architecture designed for fast online adaptation in low-dimensional non-stationary environments.
 
@@ -121,8 +122,8 @@ If you reference this code, benchmark methodology, or empirical findings, please
   year         = 2026,
   publisher    = {Zenodo},
   version      = {v1.0.0},
-  doi          = {10.5281/zenodo.XXXXXXX},
-  url          = {[https://github.com/Juanwar89/scdt-continual-rl](https://github.com/Juanwar89/scdt-continual-rl)}
+  doi          = {10.5281/zenodo.25161182},
+  url          = {https://github.com/Juanwar89/scdt-continual-rl}
 }
 ```
 

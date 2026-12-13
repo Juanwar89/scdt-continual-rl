@@ -1,0 +1,5 @@
+environment,scdt_mean,scdt_std,streamq_mean,streamq_std,cbp_mean,cbp_std,p_vs_streamq,cliffs_d_vs_streamq,p_vs_cbp,cliffs_d_vs_cbp
+contextual_xor,70.61,5.98,90.67,2.76,87.34,3.71,0.0,-0.998,0.0,-0.987
+feature_drift_xor,81.18,5.19,89.51,3.18,90.75,2.04,0.0,-0.851,0.0,-0.961
+cartpole_inverted,274.01,78.2,90.47,27.73,18.64,0.97,0.0,0.969,0.0,1.0
+acrobot_inverted,-382.34,105.15,-431.99,31.35,-484.98,14.07,0.23978,0.178,4e-05,0.616

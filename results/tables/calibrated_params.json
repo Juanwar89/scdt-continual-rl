@@ -1,0 +1,34 @@
+{
+  "contextual_xor": {
+    "scdt": {
+      "alpha_fast": 0.25,
+      "alpha_slow": 0.04,
+      "surprise_tau": 1.4
+    },
+    "streamq_obgd": {
+      "lr": 0.5,
+      "kappa": 0.5,
+      "lam": 0.8
+    },
+    "continual_backprop": {
+      "lr": 0.02,
+      "replacement_rate": 0.002
+    }
+  },
+  "cartpole_inverted": {
+    "scdt": {
+      "alpha_fast": 0.25,
+      "alpha_slow": 0.04,
+      "surprise_tau": 1.4
+    },
+    "streamq_obgd": {
+      "lr": 0.5,
+      "kappa": 2.0,
+      "lam": 0.75
+    },
+    "continual_backprop": {
+      "lr": 0.01,
+      "replacement_rate": 0.001
+    }
+  }
+}

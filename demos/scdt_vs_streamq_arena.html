@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SCDT vs StreamQ(λ)+ObGD — Live Control Inversion Arena</title>
+  <style>
+    :root {
+      --bg: #0b1120; --panel: #111827; --border: #1f2937;
+      --text: #e5e7eb; --muted: #9ca3af;
+      --scdt: #38bdf8; --streamq: #fb923c; --danger: #f43f5e;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    header { max-width: 1120px; margin: 0 auto 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+    h1 { font-size: 1.25rem; margin: 0; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    button { background: #1e293b; color: var(--text); border: 1px solid #334155; border-radius: 8px; padding: 8px 14px; cursor: pointer; font-weight: 600; }
+    button:hover { background: #334155; }
+    button.flip { background: var(--danger); border-color: var(--danger); color: #fff; }
+    .badge { padding: 6px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; background: #0f293a; color: var(--scdt); }
+    .badge.inv { background: #3b0d18; color: #fda4af; }
+    .grid { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .card h2 { font-size: 1rem; margin: 0 0 8px; display: flex; justify-content: space-between; }
+    canvas { width: 100%; background: #060a14; border-radius: 8px; border: 1px solid #1e293b; display: block; }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; font-size: 0.82rem; }
+    .metric { background: #0f172a; padding: 8px; border-radius: 8px; border: 1px solid #1e293b; }
+    .metric span { display: block; color: var(--muted); font-size: 0.72rem; }
+    .metric strong { font-size: 1rem; }
+    .bar-wrap { margin-top: 10px; }
+    .bar-label { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+    .bar { height: 8px; background: #1e293b; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; width: 30%; transition: width 80ms linear; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>SCDT vs. StreamQ(λ)+ObGD — Live Control Inversion Arena</h1>
+      <div class="sub">Backpropagation-free sparse k-WTA (M=256, k=16) + dual-timescale surprise gating vs. dense MLP</div>
+    </div>
+    <div class="controls">
+      <span id="regimeBadge" class="badge">Regime: NORMAL</span>
+      <button class="flip" id="btnFlip">⚡ Invert Controls</button>
+      <button id="btnPause">Pause</button>
+      <button id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2><span style="color:var(--scdt)">SCDT (Zero Backprop)</span><span id="scdtSteps">Step 0</span></h2>
+      <canvas id="cvScdt" width="480" height="190"></canvas>
+      <div class="metrics">
+        <div class="metric"><span>Avg Return</span><strong id="scdtRet">0</strong></div>
+        <div class="metric"><span>Surprise (s̄)</span><strong id="scdtSurp">1.00</strong></div>
+        <div class="metric"><span>FLOPs / Step</span><strong>~4.5k</strong></div>
+      </div>
+      <div class="bar-wrap">
+        <div class="bar-label"><span>Dual Arbiter g (Slow ↔ Fast)</span><span id="scdtG">0.50</span></div>
+        <div class="bar"><div id="barG" class="bar-fill" style="background:var(--scdt)"></div></div>
+      </div>
+      <div class="bar-wrap">
+        <div class="bar-label"><span>Live k-WTA Grid (16 / 256 active = 6.25%)</span><span>c = 4</span></div>
+        <canvas id="cvGrid" width="480" height="72"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span style="color:var(--streamq)">StreamQ(λ)+ObGD (Dense Baseline)</span><span id="sqSteps">Step 0</span></h2>
+      <canvas id="cvSq" width="480" height="190"></canvas>
+      <div class="metrics">
+        <div class="metric"><span>Avg Return</span><strong id="sqRet">0</strong></div>
+        <div class="metric"><span>Dense Active</span><strong>100%</strong></div>
+        <div class="metric"><span>FLOPs / Step</span><strong>~11.1k</strong></div>
+      </div>
+      <div class="bar-wrap">
+        <div class="bar-label"><span>Recent Episode Return Comparison</span><span>Blue = SCDT | Orange = StreamQ</span></div>
+        <canvas id="cvChart" width="480" height="106"></canvas>
+      </div>
+    </div>
+  </div>
+
+<script>
+class CartPole {
+  constructor() { this.reset(); }
+  reset() {
+    this.x = (Math.random() - 0.5) * 0.08;
+    this.xd = (Math.random() - 0.5) * 0.08;
+    this.th = (Math.random() - 0.5) * 0.08;
+    this.thd = (Math.random() - 0.5) * 0.08;
+    this.steps = 0;
+    return this.obs();
+  }
+  obs() { return [this.x / 2.4, this.xd / 3.0, this.th / 0.21, this.thd / 3.0]; }
+  step(action, inverted) {
+    const a = inverted ? 1 - action : action;
+    const force = a === 1 ? 10.0 : -10.0;
+    const cosT = Math.cos(this.th), sinT = Math.sin(this.th);
+    const temp = (force + 0.05 * this.thd * this.thd * sinT) / 1.1;
+    const thAcc = (9.8 * sinT - cosT * temp) / (0.5 * (4/3 - 0.1 * cosT * cosT / 1.1));
+    const xAcc = temp - 0.05 * thAcc * cosT / 1.1;
+    this.x += 0.02 * this.xd; this.xd += 0.02 * xAcc;
+    this.th += 0.02 * this.thd; this.thd += 0.02 * thAcc;
+    this.steps++;
+    const done = Math.abs(this.x) > 2.4 || Math.abs(this.th) > 0.2095 || this.steps >= 300;
+    return { obs: this.obs(), reward: 1.0, done };
+  }
+}
+
+class DemoSCDT {
+  constructor(M = 256, k = 16) {
+    this.M = M; this.k = k;
+    this.idx = Array.from({length: M}, () => [0,1,2,3].map(() => Math.floor(Math.random()*4)));
+    this.cw = Array.from({length: M}, () => [0,1,2,3].map(() => (Math.random()*2-1)*0.7));
+    this.b = Float64Array.from({length: M}, () => (Math.random()*2-1)*0.7);
+    this.wf = [new Float64Array(M), new Float64Array(M)];
+    this.ws = [new Float64Array(M), new Float64Array(M)];
+    this.tr = [new Float64Array(M), new Float64Array(M)];
+    this.ef = 0.2; this.es = 0.2; this.sBar = 1.0; this.g = 0.5;
+    this.lastActive = new Uint8Array(M);
+  }
+  encode(x) {
+    const z = new Float64Array(this.M);
+    for (let m = 0; m < this.M; m++) {
+      const id = this.idx[m], w = this.cw[m];
+      z[m] = this.b[m] + w[0]*x[id[0]] + w[1]*x[id[1]] + w[2]*x[id[2]] + w[3]*x[id[3]];
+    }
+    const order = Array.from({length: this.M}, (_, i) => i).sort((a, b) => z[b] - z[a]);
+    const top = order.slice(0, this.k);
+    const cut = z[order[this.k]];
+    const phi = new Float64Array(this.k);
+    let n2 = 0;
+    for (let i = 0; i < this.k; i++) { const v = Math.max(1e-5, z[top[i]] - cut); phi[i] = v; n2 += v*v; }
+    const inv = 1 / Math.sqrt(n2);
+    for (let i = 0; i < this.k; i++) phi[i] *= inv;
+    return { top, phi };
+  }
+  qVals(enc) {
+    const q = [0, 0];
+    for (let a = 0; a < 2; a++) {
+      let qf = 0, qs = 0;
+      for (let i = 0; i < this.k; i++) {
+        const idx = enc.top[i], p = enc.phi[i];
+        qf += this.wf[a][idx]*p; qs += this.ws[a][idx]*p;
+      }
+      q[a] = this.g * qf + (1 - this.g) * qs;
+    }
+    return q;
+  }
+  act(obs) {
+    const enc = this.encode(obs);
+    this.lastActive.fill(0);
+    for (const id of enc.top) this.lastActive[id] = 1;
+    const q = this.qVals(enc);
+    const a = Math.random() < 0.05 ? (Math.random() < 0.5 ? 0 : 1) : (q[1] > q[0] ? 1 : 0);
+    return { a, enc, q };
+  }
+  update(actObj, reward, nextObs, done) {
+    const { a, enc, q } = actObj;
+    const nq = done ? 0 : Math.max(...this.qVals(this.encode(nextObs)));
+    const delta = Math.max(-8, Math.min(8, reward + 0.98 * nq - q[a]));
+    const ae = Math.abs(delta);
+    this.ef = 0.85 * this.ef + 0.15 * ae;
+    this.es = 0.99 * this.es + 0.01 * ae;
+    this.sBar = this.ef / (this.es + 1e-5);
+    this.g = 0.1 + 0.85 / (1 + Math.exp(-3.0 * (this.sBar - 1.3)));
+    const lrf = 0.22 * (0.6 + 1.4 * this.g), lrs = 0.03 * (1.1 - 0.8 * this.g);
+    for (let act = 0; act < 2; act++) {
+      for (let m = 0; m < this.M; m++) {
+        this.tr[act][m] *= (this.sBar > 1.85 ? 0.35 : 0.76);
+      }
+    }
+    for (let i = 0; i < this.k; i++) this.tr[a][enc.top[i]] = Math.min(2, this.tr[a][enc.top[i]] + enc.phi[i]);
+    for (let act = 0; act < 2; act++) {
+      for (let m = 0; m < this.M; m++) {
+        const t = this.tr[act][m];
+        if (Math.abs(t) > 1e-4) {
+          this.wf[act][m] += lrf * delta * t;
+          this.ws[act][m] += lrs * delta * t + 0.01 * (1 - this.g) * (this.wf[act][m] - this.ws[act][m]);
+        }
+      }
+    }
+    if (done) { this.tr[0].fill(0); this.tr[1].fill(0); }
+  }
+}
+
+class DemoDense {
+  constructor(H = 32) {
+    this.H = H;
+    this.W1 = Array.from({length: H}, () => [0,1,2,3].map(() => (Math.random()*2-1)*0.4));
+    this.b1 = new Float64Array(H);
+    this.W2 = [new Float64Array(H), new Float64Array(H)];
+    this.z1 = Array.from({length: H}, () => new Float64Array(4));
+    this.z2 = [new Float64Array(H), new Float64Array(H)];
+  }
+  fwd(x) {
+    const h = new Float64Array(this.H);
+    for (let i = 0; i < this.H; i++) {
+      const s = this.b1[i] + this.W1[i][0]*x[0] + this.W1[i][1]*x[1] + this.W1[i][2]*x[2] + this.W1[i][3]*x[3];
+      h[i] = s > 0 ? s : 0.01 * s;
+    }
+    const q = [0, 0];
+    for (let a = 0; a < 2; a++) for (let i = 0; i < this.H; i++) q[a] += this.W2[a][i] * h[i];
+    return { x, h, q };
+  }
+  act(obs) {
+    const f = this.fwd(obs);
+    const a = Math.random() < 0.05 ? (Math.random() < 0.5 ? 0 : 1) : (f.q[1] > f.q[0] ? 1 : 0);
+    return { a, f };
+  }
+  update(actObj, reward, nextObs, done) {
+    const { a, f } = actObj;
+    const nq = done ? 0 : Math.max(...this.fwd(nextObs).q);
+    const delta = Math.max(-8, Math.min(8, reward + 0.98 * nq - f.q[a]));
+    let l1 = 0;
+    for (let act = 0; act < 2; act++) {
+      for (let i = 0; i < this.H; i++) {
+        this.z2[act][i] = 0.78 * this.z2[act][i] + (act === a ? f.h[i] : 0);
+        l1 += Math.abs(this.z2[act][i]);
+      }
+    }
+    for (let i = 0; i < this.H; i++) {
+      const dh = this.W2[a][i] * (f.h[i] > 0 ? 1 : 0.01);
+      for (let j = 0; j < 4; j++) {
+        this.z1[i][j] = 0.78 * this.z1[i][j] + dh * f.x[j];
+        l1 += Math.abs(this.z1[i][j]);
+      }
+    }
+    const step = 0.8 / Math.max(1, 0.8 * 2.0 * Math.max(1, Math.abs(delta)) * l1);
+    for (let act = 0; act < 2; act++) for (let i = 0; i < this.H; i++) this.W2[act][i] += step * delta * this.z2[act][i];
+    for (let i = 0; i < this.H; i++) for (let j = 0; j < 4; j++) this.W1[i][j] += step * delta * this.z1[i][j];
+    if (done) {
+      this.z2[0].fill(0); this.z2[1].fill(0);
+      for (let i = 0; i < this.H; i++) this.z1[i].fill(0);
+    }
+  }
+}
+
+let inverted = false, paused = false, totalSteps = 0;
+let env1, env2, ag1, ag2, obs1, obs2, ret1, ret2, hist1, hist2;
+
+function resetAll() {
+  inverted = false; totalSteps = 0;
+  env1 = new CartPole(); env2 = new CartPole();
+  ag1 = new DemoSCDT(); ag2 = new DemoDense();
+  obs1 = env1.reset(); obs2 = env2.reset();
+  ret1 = 0; ret2 = 0; hist1 = []; hist2 = [];
+  updateBadge();
+}
+
+function updateBadge() {
+  const b = document.getElementById("regimeBadge");
+  b.textContent = inverted ? "Regime: INVERTED CONTROLS" : "Regime: NORMAL";
+  b.className = inverted ? "badge inv" : "badge";
+}
+
+function drawPole(ctx, env, color) {
+  const w = ctx.canvas.width, h = ctx.canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = "#1e293b"; ctx.beginPath(); ctx.moveTo(20, h - 38); ctx.lineTo(w - 20, h - 38); ctx.stroke();
+  const cx = w / 2 + (env.x / 2.4) * (w * 0.38), cy = h - 46;
+  ctx.fillStyle = color; ctx.fillRect(cx - 24, cy - 10, 48, 20);
+  const px = cx + Math.sin(env.th) * 82, py = cy - Math.cos(env.th) * 82;
+  ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(cx, cy - 8); ctx.lineTo(px, py); ctx.stroke();
+  ctx.fillStyle = inverted ? "#f43f5e" : color; ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawGrid(ctx, active) {
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  const cols = 32, rows = 8, cw = ctx.canvas.width / cols, ch = ctx.canvas.height / rows;
+  for (let i = 0; i < 256; i++) {
+    const r = Math.floor(i / cols), c = i % cols;
+    ctx.fillStyle = active[i] ? "#38bdf8" : "#111827";
+    ctx.fillRect(c * cw + 1, r * ch + 1, cw - 2, ch - 2);
+  }
+}
+
+function drawChart(ctx, h1, h2) {
+  const w = ctx.canvas.width, h = ctx.canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  const drawSeries = (arr, color) => {
+    const slice = arr.slice(-40);
+    if (slice.length < 2) return;
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+    slice.forEach((v, i) => {
+      const x = (i / (slice.length - 1)) * (w - 16) + 8;
+      const y = h - 8 - Math.min(1, v / 300) * (h - 16);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  };
+  drawSeries(h1, "#38bdf8");
+  drawSeries(h2, "#fb923c");
+}
+
+const c1 = document.getElementById("cvScdt").getContext("2d");
+const c2 = document.getElementById("cvSq").getContext("2d");
+const cg = document.getElementById("cvGrid").getContext("2d");
+const cc = document.getElementById("cvChart").getContext("2d");
+
+document.getElementById("btnFlip").onclick = () => { inverted = !inverted; updateBadge(); };
+document.getElementById("btnPause").onclick = (e) => { paused = !paused; e.target.textContent = paused ? "Resume" : "Pause"; };
+document.getElementById("btnReset").onclick = resetAll;
+
+function tick() {
+  if (!paused) {
+    for (let s = 0; s < 4; s++) {
+      totalSteps++;
+      const a1 = ag1.act(obs1), r1 = env1.step(a1.a, inverted);
+      ag1.update(a1, r1.reward, r1.obs, r1.done); ret1 += r1.reward;
+      obs1 = r1.done ? (hist1.push(ret1), ret1 = 0, env1.reset()) : r1.obs;
+
+      const a2 = ag2.act(obs2), r2 = env2.step(a2.a, inverted);
+      ag2.update(a2, r2.reward, r2.obs, r2.done); ret2 += r2.reward;
+      obs2 = r2.done ? (hist2.push(ret2), ret2 = 0, env2.reset()) : r2.obs;
+    }
+    drawPole(c1, env1, "#38bdf8");
+    drawPole(c2, env2, "#fb923c");
+    drawGrid(cg, ag1.lastActive);
+    drawChart(cc, hist1, hist2);
+
+    const avg = (arr) => arr.length ? (arr.slice(-10).reduce((a, b) => a + b, 0) / Math.min(10, arr.length)).toFixed(1) : "0";
+    document.getElementById("scdtSteps").textContent = "Step " + totalSteps;
+    document.getElementById("sqSteps").textContent = "Step " + totalSteps;
+    document.getElementById("scdtRet").textContent = avg(hist1);
+    document.getElementById("sqRet").textContent = avg(hist2);
+    document.getElementById("scdtSurp").textContent = ag1.sBar.toFixed(2);
+    document.getElementById("scdtG").textContent = ag1.g.toFixed(2);
+    document.getElementById("barG").style.width = (ag1.g * 100).toFixed(0) + "%";
+  }
+  requestAnimationFrame(tick);
+}
+
+resetAll();
+tick();
+</script>
+</body>
+</html>

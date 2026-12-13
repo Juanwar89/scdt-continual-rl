@@ -1,0 +1,13 @@
+environment,agent,mean_score,std_score,flops_per_step,latency_us_per_step,n_seeds
+contextual_xor,SCDT,70.608,5.976,3904,44.68,30
+contextual_xor,StreamQ+ObGD,90.674,2.762,25224,27.12,30
+contextual_xor,ContinualBackprop,87.337,3.714,19524,25.8,30
+feature_drift_xor,SCDT,81.181,5.192,3904,42.84,30
+feature_drift_xor,StreamQ+ObGD,89.51,3.181,26504,27.52,30
+feature_drift_xor,ContinualBackprop,90.754,2.036,20548,25.34,30
+cartpole_inverted,SCDT,274.006,78.198,3904,42.14,30
+cartpole_inverted,StreamQ+ObGD,90.469,27.729,25224,27.4,30
+cartpole_inverted,ContinualBackprop,18.636,0.973,19524,25.13,30
+acrobot_inverted,SCDT,-382.338,105.155,4160,46.71,30
+acrobot_inverted,StreamQ+ObGD,-431.994,31.35,26828,31.38,30
+acrobot_inverted,ContinualBackprop,-484.975,14.069,20806,28.93,30

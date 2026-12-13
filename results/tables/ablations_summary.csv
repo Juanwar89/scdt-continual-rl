@@ -1,0 +1,9 @@
+environment,variant,mean_score,std_score,n_seeds
+contextual_xor,SCDT (Full),67.805,7.293,20
+contextual_xor,No Surprise,59.673,6.993,20
+contextual_xor,Single Timescale,67.647,7.307,20
+contextual_xor,With Pruning,67.672,8.418,20
+cartpole_inverted,SCDT (Full),249.546,58.13,20
+cartpole_inverted,No Surprise,234.03,79.058,20
+cartpole_inverted,Single Timescale,253.442,68.507,20
+cartpole_inverted,With Pruning,242.84,57.231,20

@@ -33,7 +33,7 @@ This release is presented as a reproducible empirical study and lightweight arch
 ### Known Limitations & Failure Modes
 * **Abrupt Rule Flips & Distractor Noise (`XOR` Suite):** On periodic Contextual XOR and Feature-Drift XOR (67% uniform distractor noise + input permutations), fixed random projections recover slower after switches than gradient-based baselines (**70.61%** vs. **90.67%** and **81.18%** vs. **90.75%**, $p < 0.0001$).
 * **Sparse-Reward Inversion Variance (`Acrobot-v1` Inverted):** Although SCDT reaches a higher mean return before and after inversion (**-382.34 ± 105.15** vs. **-431.99 ± 31.35** for StreamQ+ObGD), seed-to-seed variance is high and the post-inversion difference is not statistically significant ($p = 0.2398$).
-* **FLOPs vs. Wall-Clock CPU Latency Paradox:** When all three agents are fairly compiled with Numba `@njit` and timed strictly on `select_action + update`, SCDT runs at **42.1 µs/step** vs. **27.4 µs/step** (StreamQ+ObGD) and **25.1 µs/step** (Continual Backprop). Top-$k$ sorting (`argsort`) and indirect sparse memory indexing incur CPU cache overhead compared to contiguous dense loops.
+* **FLOPs vs. Wall-Clock CPU Latency Paradox:** When all three agents are fairly compiled with Numba `@njit` and timed strictly on `select_action + update`, SCDT runs at **42.1 µs/step** vs. **27.4 µs/step** (StreamQ+ObGD) and **25.1 µs/step** (Continual Backprop). Top-k sorting (`argsort`) and indirect sparse memory indexing incur CPU cache overhead compared to contiguous dense loops.
 * **Limited Dual-Timescale Gain on Current Tasks:** In 20-seed ablations, single-timescale SCDT performs on par with full dual-timescale arbitration (**67.65%** vs. **67.80%** on XOR; **253.44** vs. **249.55** on CartPole), suggesting dual-timescale benefits may require longer multi-context retention horizons.
 
 ---
@@ -80,6 +80,6 @@ All three agents use `@njit`-compiled forward/update kernels; latency measures a
 
 ### 1. Installation
 ```bash
-git clone [https://github.com/Juanwar89/scdt-continual-rl.git](https://github.com/Juanwar89/scdt-continual-rl.git)
+git clone https://github.com/Juanwar89/scdt-continual-rl.git
 cd scdt-continual-rl
 pip install -r requirements.txt

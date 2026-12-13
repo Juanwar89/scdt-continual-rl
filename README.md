@@ -132,3 +132,67 @@ If you reference this code, benchmark methodology, or empirical findings, please
 ## License
 
 Released under the [MIT License](LICENSE).
+
+## v1.1 Rigor Audit, C99 Embedded Benchmark & Industrial SiL Case Study
+
+Following an external technical audit of `v1.0.0`, we addressed three methodological and engineering gaps: (1) runtime-audited FLOPs and active trace density, (2) native C99 latency/SRAM benchmarking removing Python/`np.argsort` overhead, and (3) a Software-in-the-Loop (SiL) industrial fault-tolerant control benchmark evaluated with paired non-parametric statistics (**Wilcoxon signed-rank + Holm–Bonferroni** across 30 paired seeds).
+
+### 1. Runtime-Audited Operations (`v1.0` vs. `v1.1`)
+Instrumentation of `v1.0` on `CartPole-v1` (clean post-inversion metric: only episodes *starting* at step $\ge 8000$) confirmed that eligibility traces averaged `51.3 / 512` non-zero entries (`5,060` FLOPs + `5,092` comparisons due to full-array `np.argsort` and dense trace scanning). Replacing `np.argsort` with zero-allocation Top-$k$ selection, caching `next_obs` projections, and maintaining a compact active-trace list (`thresh = 0.01`) yields `v1.1`:
+
+| Implementation (Colab CPU, Numba `@njit`) | Active Traces (`nnz`) | Audited FLOPs/step | Comparisons/step | Total Ops | CPU Latency | CartPole Post-Inv (Clean, 5 seeds) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **SCDT `v1.0`** (initial release) | 51.3 / 512 | 5,060 | 5,092 | 10,152 | 225.20 µs | 106.3 ± 17.9 |
+| **SCDT `v1.1`** (`thresh=0.01`, no `argsort`) | 38.0 / 512 | **2,721** | **1,143** | **3,864** | **21.24 µs** | **114.3 ± 18.9** |
+| **StreamQ(λ)+ObGD** (`4→64→32→2`) | 2,466 / 2,466 | 25,224 | 288 | 25,512 | 17.85 µs* | — |
+
+*\*Measured in Python/Numba; `StreamQ` was timed as a single fused kernel whereas `SCDT` still paid two Python→Numba boundary crossings. True compute latency is isolated below in C99.*
+
+---
+
+### 2. Native C99 Embedded Benchmark (Zero `malloc`, `float32`, Static Memory)
+All agents were ported to standalone C99 (`experiments/bench_c99_industrial.c`) with 100% static allocation and benchmarked over 100,000 steps under both scalar MCU-like compilation (`gcc -O2 -fno-tree-vectorize`) and SIMD (`gcc -O3 -march=native`):
+
+| Agent (C99 Scalar Profile, `-O2 -fno-tree-vectorize`) | Static Footprint (`float32`) | Mean Latency | p50 | p99 | Max Control Freq. | Speedup vs. StreamQ | Speedup vs. CBP |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **SCDT `v1.1` (Block-WTA)** | **14.21 KB** (`8.21 KB` RAM + `6.00 KB` ROM*) | **1.169 µs** | 1.112 µs | **2.229 µs** | **855.4 kHz** | **12.25×** | **9.01×** |
+| **SCDT `v1.1` (Exact Top-$k$)** | **14.21 KB** (`8.21 KB` RAM + `6.00 KB` ROM*) | **2.047 µs** | 1.908 µs | **3.921 µs** | **488.5 kHz** | **6.99×** | **5.15×** |
+| **Continual Backprop** (`4→64→32→2`) | 10.88 KB | 10.534 µs | 10.049 µs | 17.008 µs | 94.9 kHz | 1.36× | 1.00× |
+| **StreamQ(λ)+ObGD** (`4→64→32→2`) | 20.14 KB | 14.318 µs | 13.461 µs | 23.467 µs | 69.8 kHz | 1.00× | 0.74× |
+
+*Under `-O3 -march=native` (SIMD), SCDT achieves **5.58×** (Exact) and **8.32×** (Block-WTA) speedup over `StreamQ(λ)+ObGD`, and **3.29× / 4.90×** over `Continual Backprop`.*
+*\*SCDT's fixed conjunctive projections (`conn_idx`, `conn_w`, `bias`) are read-only (`6.00 KB`) and can reside in MCU Flash/ROM, leaving `8.21 KB` of mutable SRAM. Note: in this C99 microbenchmark, SCDT caches `next_obs` projections across consecutive steps while the dense baselines recompute both forward passes; adding forward-pass caching to baselines would reduce their latency by ~15–20%, still leaving SCDT >5×–10× faster.*
+
+---
+
+### 3. Industrial Software-in-the-Loop (SiL) Case Study: 24V DC Servomotor Fault-Tolerant Control
+To evaluate practical applicability beyond classic toy tasks, we benchmarked residual online RL on top of an industrial PI velocity controller for a **24V DC servomotor** (RK4 integration at 100 Hz, 20 ms electrical actuator lag, sensor noise $\sigma = 0.03\text{ rad/s}$) undergoing two abrupt physical faults over 55 s without resets:
+- **Fault 1 ($t = 15\text{ s}$):** $-65\%$ actuator efficiency, mechanical overload, increased inertia/damping, and $-4\text{ V}$ bias.
+- **Fault 2 ($t = 35\text{ s}$):** sudden load shedding and $+10\text{ V}$ opposing bias (requiring full sign reversal of residual compensation).
+
+![DC Servomotor Fault-Tolerant Control](results/figures/industrial_dc_motor_fault_v2.png)
+
+**Mean Absolute Error (MAE in rad/s, lower is better — 30 paired seeds `100..129`):**
+
+| Controller | Nominal (0–15 s) | Fault 1 (15–35 s) | Fault 2 (35–55 s) | **Combined Post-Fault MAE** | 3s Recovery MAE |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Fixed PI** (industrial baseline) | **0.264 ± 0.001** | 2.985 ± 0.000 | 3.042 ± 0.001 | 3.014 ± 0.000 | 3.924 ± 0.001 |
+| **PI + SCDT `v1.1` (Exact Top-$k$)** | 0.712 ± 0.080 | **1.229 ± 0.251** | 1.103 ± 0.255 | **1.166 ± 0.217** | 3.100 ± 0.230 |
+| **PI + SCDT `v1.1` (Block-WTA)** | 0.696 ± 0.058 | 1.281 ± 0.227 | 1.097 ± 0.177 | **1.189 ± 0.147** | 3.123 ± 0.220 |
+| **PI + Continual Backprop** | 0.552 ± 0.086 | 1.605 ± 0.448 | **0.877 ± 0.260** | 1.241 ± 0.256 | **2.850 ± 0.589** |
+| **PI + StreamQ(λ)+ObGD** | 0.596 ± 0.094 | 1.550 ± 0.421 | 1.274 ± 0.640 | 1.412 ± 0.378 | 3.248 ± 0.512 |
+
+**Paired Statistical Analysis (Wilcoxon signed-rank + Holm–Bonferroni correction, $n = 30$):**
+
+| Pairwise Comparison (Post-Fault MAE) | MAE Reduction | Paired $d$ | $p_{\text{raw}}$ | $p_{\text{Holm}}$ | Result |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| SCDT Exact vs. Fixed PI | **-61.3%** | +8.38 | `1.86e-09` | `1.30e-08` | `***` |
+| SCDT Block-WTA vs. Fixed PI | **-60.6%** | +12.19 | `1.86e-09` | `1.30e-08` | `***` |
+| SCDT Exact vs. StreamQ(λ)+ObGD | **-17.4%** | +0.58 | `3.22e-03` | `1.61e-02` | `*` |
+| SCDT Block-WTA vs. StreamQ(λ)+ObGD | **-15.8%** | +0.56 | `1.06e-02` | `4.24e-02` | `*` |
+| SCDT Exact vs. Continual Backprop | -6.1% | +0.21 | `2.37e-01` | `7.10e-01` | `n.s.` (parity at 5.1× lower C99 latency) |
+| SCDT Block-WTA vs. Continual Backprop | -4.2% | +0.17 | `4.28e-01` | `8.56e-01` | `n.s.` (parity at 9.0× lower C99 latency) |
+| SCDT Exact vs. SCDT Block-WTA | -1.9% | +0.13 | `5.43e-01` | `8.56e-01` | `n.s.` (Block-WTA preserves accuracy) |
+
+**Scope & Limitations of SiL Validation:** (i) Cold-start exploration in the nominal phase (`0–15 s`) adds transient error over the fixed PI; in production, residual output should remain gated off while surprise $\bar{s}$ is below threshold. (ii) Validation is currently Software-in-the-Loop (RK4 physics + C99 host timing); Hardware-in-the-Loop (HiL) validation on an MCU/physical motor bench remains future work.
+
